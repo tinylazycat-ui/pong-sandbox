@@ -6,7 +6,7 @@
 - Current milestone: v0.1 / v1.0 — GDScript single-player Godot Pong base game
 
 ## Rules / Do Not Touch
-- Leave the existing HTML Pong files untouched as a read-only reference.
+- Leave the retro_single_player_pong.html untouched as a read-only reference.
 - Put the Godot project in its own subfolder (e.g., godot-pong/).
 - Keep changes small and scoped to v1.0 base game (no v1.1 skin pack or v1.2 local 2-player yet).
 
