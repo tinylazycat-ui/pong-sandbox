@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Retro Pong - 1 Player</title>
+    <!-- Load retro pixel font -->
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body {
+            background-color: #050505;
+            color: #ffffff;
+            font-family: 'Press Start 2P', monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 1rem;
+            overflow: hidden;
+        }
+
+        /* Header & Scoreboard */
+        .scoreboard {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 800px;
+            margin-bottom: 1rem;
+            padding: 0 1rem;
+            font-size: clamp(1rem, 3vw, 1.75rem);
+            letter-spacing: 2px;
+        }
+
+        .score-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.4rem;
+        }
+
+        .score-label {
+            font-size: clamp(0.5rem, 1.5vw, 0.7rem);
+            color: #888888;
+        }
+
+        /* Game Container */
+        .canvas-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            aspect-ratio: 4 / 3;
+            max-height: 65vh;
+            border: 4px solid #ffffff;
+            border-radius: 6px;
+            box-shadow: 0 0 25px rgba(255, 255, 255, 0.15);
+            background-color: #000000;
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            cursor: none;
+            touch-action: none; /* Prevent scrolling while dragging on mobile */
+        }
+
+        /* Overlay for Start / Game Over / Messages */
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.72);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 1rem;
+            pointer-events: auto;
+            transition: opacity 0.2s ease;
+        }
+
+        .overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .overlay h1 {
+            font-size: clamp(1.5rem, 5vw, 3rem);
+            margin-bottom: 1rem;
+            text-shadow: 0 0 10px rgba(255, 255, 255, 0.5);
+        }
+
+        .overlay p {
+            font-size: clamp(0.6rem, 1.8vw, 0.85rem);
+            color: #cccccc;
+            line-height: 1.8;
+            margin-bottom: 1.5rem;
+        }
+
+        /* Controls Bar outside the Canvas */
+        .controls-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 1rem;
+            margin-top: 1.25rem;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .retro-btn {
+            background: #ffffff;
+            color: #000000;
+            font-family: 'Press Start 2P', monospace;
+            font-size: clamp(0.7rem, 2vw, 0.9rem);
+            padding: 0.85rem 1.75rem;
+            border: 3px solid #ffffff;
+            border-radius: 6px;
+            cursor: pointer;
+            box-shadow: 0 4px 0 #666666;
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+        }
+
+        .retro-btn:hover {
+            background-color: #e0e0e0;
+        }
+
+        .retro-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #666666;
+        }
+
+        .instructions {
+            margin-top: 0.75rem;
+            font-size: clamp(0.5rem, 1.5vw, 0.65rem);
+            color: #777777;
+            text-align: center;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Live Scoreboard -->
+    <div class="scoreboard">
+        <div class="score-box">
+            <span class="score-label">PLAYER</span>
+            <span id="playerScore">0</span>
+        </div>
+        <div class="score-box">
+            <span class="score-label">FIRST TO 5</span>
+            <span style="font-size: 0.7em; color: #555;">VS</span>
+        </div>
+        <div class="score-box">
+            <span class="score-label">CPU</span>
+            <span id="cpuScore">0</span>
+        </div>
+    </div>
+
+    <!-- Responsive Game Canvas Container -->
+    <div class="canvas-wrapper" id="canvasWrapper">
+        <canvas id="pongCanvas"></canvas>
+
+        <!-- Start / Game Over Overlay -->
+        <div class="overlay" id="overlay">
+            <h1 id="overlayTitle">PONG</h1>
+            <p id="overlayMessage">USE MOUSE, TOUCH, OR W/S / ARROWS</p>
+            <button class="retro-btn" id="overlayStartBtn">START</button>
+        </div>
+    </div>
+
+    <!-- Button Outside Canvas -->
+    <div class="controls-bar">
+        <button class="retro-btn" id="actionBtn">START GAME</button>
+    </div>
+
+    <div class="instructions">
+        CONTROLS: MOUSE / TOUCH &bull; ↑/↓ OR W/S KEYS
+    </div>
+
+    <script>
+        (function () {
+            'use strict';
+
+            // DOM Elements
+            const canvas = document.getElementById('pongCanvas');
+            const ctx = canvas.getContext('2d');
+            const wrapper = document.getElementById('canvasWrapper');
+            const playerScoreEl = document.getElementById('playerScore');
+            const cpuScoreEl = document.getElementById('cpuScore');
+            const overlay = document.getElementById('overlay');
+            const overlayTitle = document.getElementById('overlayTitle');
+            const overlayMessage = document.getElementById('overlayMessage');
+            const overlayStartBtn = document.getElementById('overlayStartBtn');
+            const actionBtn = document.getElementById('actionBtn');
+
+            // Virtual game coordinate system (keeps physics consistent at any screen size)
+            const VIRTUAL_WIDTH = 800;
+            const VIRTUAL_HEIGHT = 600;
+            const WINNING_SCORE = 5;
+
+            // Game State
+            let gameState = 'menu'; // 'menu', 'playing', 'gameover'
+            let lastTime = 0;
+            let animationId = null;
+
+            // Scores
+            let playerScore = 0;
+            let cpuScore = 0;
+
+            // Paddle Configuration
+            const paddleWidth = 14;
+            const paddleHeight = 100;
+            const paddleMargin = 24;
+
+            const player = {
+                x: paddleMargin,
+                y: VIRTUAL_HEIGHT / 2 - paddleHeight / 2,
+                w: paddleWidth,
+                h: paddleHeight,
+                speed: 480
+            };
+
+            const cpu = {
+                x: VIRTUAL_WIDTH - paddleMargin - paddleWidth,
+                y: VIRTUAL_HEIGHT / 2 - paddleHeight / 2,
+                w: paddleWidth,
+                h: paddleHeight,
+                speed: 330 // Balanced so player can beat it with angled shots
+            };
+
+            // Ball Configuration
+            const ball = {
+                x: VIRTUAL_WIDTH / 2,
+                y: VIRTUAL_HEIGHT / 2,
+                size: 14,
+                vx: 0,
+                vy: 0,
+                baseSpeed: 340,
+                currentSpeed: 340,
+                maxSpeed: 820,
+                speedIncrement: 30
+            };
+
+            // Keyboard input tracking
+            const keys = {
+                ArrowUp: false,
+                ArrowDown: false,
+                w: false,
+                s: false,
+                W: false,
+                S: false
+            };
+
+            // Subtle retro Web Audio beep synthesizer (no external files)
+            let audioCtx = null;
+            function playBeep(freq, duration = 0.06, type = 'square') {
+                try {
+                    if (!audioCtx) {
+                        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    }
+                    if (audioCtx.state === 'suspended') {
+                        audioCtx.resume();
+                    }
+                    const osc = audioCtx.createOscillator();
+                    const gain = audioCtx.createGain();
+                    osc.type = type;
+                    osc.frequency.value = freq;
+                    gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+                    osc.connect(gain);
+                    gain.connect(audioCtx.destination);
+                    osc.start();
+                    osc.stop(audioCtx.currentTime + duration);
+                } catch (e) {
+                    // Ignore audio errors if blocked by browser
+                }
+            }
+
+            // Resize canvas to match wrapper cleanly with HiDPI support
+            function resizeCanvas() {
+                const rect = wrapper.getBoundingClientRect();
+                const dpr = window.devicePixelRatio || 1;
+                canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+                canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+                render();
+            }
+
+            // Reset ball to center and launch toward the specified direction (-1 = left, 1 = right)
+            function resetBall(direction = (Math.random() < 0.5 ? -1 : 1)) {
+                ball.x = VIRTUAL_WIDTH / 2;
+                ball.y = VIRTUAL_HEIGHT / 2;
+                ball.currentSpeed = ball.baseSpeed;
+
+                // Random slight vertical launch angle (-35 deg to +35 deg)
+                const angle = (Math.random() * 1.2 - 0.6);
+                ball.vx = Math.cos(angle) * ball.currentSpeed * direction;
+                ball.vy = Math.sin(angle) * ball.currentSpeed;
+            }
+
+            // Start or restart the match
+            function startGame() {
+                playerScore = 0;
+                cpuScore = 0;
+                updateScoreDisplay();
+
+                player.y = VIRTUAL_HEIGHT / 2 - paddleHeight / 2;
+                cpu.y = VIRTUAL_HEIGHT / 2 - paddleHeight / 2;
+
+                resetBall(Math.random() < 0.5 ? -1 : 1);
+
+                gameState = 'playing';
+                overlay.classList.add('hidden');
+                actionBtn.textContent = 'RESTART';
+                lastTime = performance.now();
+
+                if (!animationId) {
+                    animationId = requestAnimationFrame(gameLoop);
+                }
+            }
+
+            function updateScoreDisplay() {
+                playerScoreEl.textContent = playerScore;
+                cpuScoreEl.textContent = cpuScore;
+            }
+
+            function endGame(winner) {
+                gameState = 'gameover';
+                overlayTitle.textContent = winner === 'PLAYER' ? 'YOU WIN!' : 'CPU WINS';
+                overlayMessage.textContent = `FINAL SCORE: ${playerScore} - ${cpuScore}`;
+                overlayStartBtn.textContent = 'PLAY AGAIN';
+                overlay.classList.remove('hidden');
+                actionBtn.textContent = 'RESTART';
+            }
+
+            // Clamp paddle within the arena vertically
+            function clampPaddle(paddle) {
+                if (paddle.y < 0) paddle.y = 0;
+                if (paddle.y + paddle.h > VIRTUAL_HEIGHT) {
+                    paddle.y = VIRTUAL_HEIGHT - paddle.h;
+                }
+            }
+
+            // Update physics
+            function update(dt) {
+                if (gameState !== 'playing') return;
+
+                // Player keyboard movement
+                let moveDir = 0;
+                if (keys.ArrowUp || keys.w || keys.W) moveDir -= 1;
+                if (keys.ArrowDown || keys.s || keys.S) moveDir += 1;
+                if (moveDir !== 0) {
+                    player.y += moveDir * player.speed * dt;
+                    clampPaddle(player);
+                }
+
+                // Simple AI movement: tracks ball center with a small deadzone
+                const cpuCenter = cpu.y + cpu.h / 2;
+                const targetY = ball.vx > 0 ? ball.y : VIRTUAL_HEIGHT / 2;
+                const diff = targetY - cpuCenter;
+                if (Math.abs(diff) > 10) {
+                    const step = cpu.speed * dt;
+                    cpu.y += Math.sign(diff) * Math.min(Math.abs(diff), step);
+                    clampPaddle(cpu);
+                }
+
+                // Move ball
+                ball.x += ball.vx * dt;
+                ball.y += ball.vy * dt;
+
+                // Top & bottom wall bounce
+                const halfBall = ball.size / 2;
+                if (ball.y - halfBall <= 0) {
+                    ball.y = halfBall;
+                    ball.vy = Math.abs(ball.vy);
+                    playBeep(320, 0.04);
+                } else if (ball.y + halfBall >= VIRTUAL_HEIGHT) {
+                    ball.y = VIRTUAL_HEIGHT - halfBall;
+                    ball.vy = -Math.abs(ball.vy);
+                    playBeep(320, 0.04);
+                }
+
+                // Helper for paddle collision & increasing speed
+                function checkPaddleCollision(paddle, isLeft) {
+                    const ballLeft = ball.x - halfBall;
+                    const ballRight = ball.x + halfBall;
+                    const ballTop = ball.y - halfBall;
+                    const ballBottom = ball.y + halfBall;
+
+                    const hit =
+                        ballRight >= paddle.x &&
+                        ballLeft <= paddle.x + paddle.w &&
+                        ballBottom >= paddle.y &&
+                        ballTop <= paddle.y + paddle.h;
+
+                    if (hit) {
+                        // Prevent sticking inside paddle
+                        ball.x = isLeft ? paddle.x + paddle.w + halfBall : paddle.x - halfBall;
+
+                        // Calculate bounce angle based on where the ball hit the paddle (-1 to 1)
+                        const relativeIntersectY = (ball.y - (paddle.y + paddle.h / 2)) / (paddle.h / 2);
+                        const clampedIntersect = Math.max(-1, Math.min(1, relativeIntersectY));
+                        const maxBounceAngle = Math.PI / 3.2; // ~56 degrees
+                        const bounceAngle = clampedIntersect * maxBounceAngle;
+
+                        // Increase ball speed on every hit
+                        ball.currentSpeed = Math.min(ball.maxSpeed, ball.currentSpeed + ball.speedIncrement);
+
+                        const direction = isLeft ? 1 : -1;
+                        ball.vx = Math.cos(bounceAngle) * ball.currentSpeed * direction;
+                        ball.vy = Math.sin(bounceAngle) * ball.currentSpeed;
+
+                        playBeep(isLeft ? 520 : 440, 0.05);
+                    }
+                }
+
+                if (ball.vx < 0) {
+                    checkPaddleCollision(player, true);
+                } else {
+                    checkPaddleCollision(cpu, false);
+                }
+
+                // Scoring
+                if (ball.x + halfBall < 0) {
+                    cpuScore++;
+                    updateScoreDisplay();
+                    playBeep(160, 0.2, 'sawtooth');
+                    if (cpuScore >= WINNING_SCORE) {
+                        endGame('CPU');
+                    } else {
+                        resetBall(1); // Serve toward player after a brief beat? Keep snappy
+                    }
+                } else if (ball.x - halfBall > VIRTUAL_WIDTH) {
+                    playerScore++;
+                    updateScoreDisplay();
+                    playBeep(680, 0.15, 'square');
+                    if (playerScore >= WINNING_SCORE) {
+                        endGame('PLAYER');
+                    } else {
+                        resetBall(-1);
+                    }
+                }
+            }
+
+            // Render retro black & white graphics scaled to canvas
+            function render() {
+                const scaleX = canvas.width / VIRTUAL_WIDTH;
+                const scaleY = canvas.height / VIRTUAL_HEIGHT;
+
+                ctx.save();
+                ctx.scale(scaleX, scaleY);
+
+                // Background
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+
+                // Dashed center line
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 4;
+                ctx.setLineDash([16, 16]);
+                ctx.beginPath();
+                ctx.moveTo(VIRTUAL_WIDTH / 2, 12);
+                ctx.lineTo(VIRTUAL_WIDTH / 2, VIRTUAL_HEIGHT - 12);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Player paddle (left)
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(player.x, player.y, player.w, player.h);
+
+                // CPU paddle (right)
+                ctx.fillRect(cpu.x, cpu.y, cpu.w, cpu.h);
+
+                // Square retro ball
+                ctx.fillRect(
+                    ball.x - ball.size / 2,
+                    ball.y - ball.size / 2,
+                    ball.size,
+                    ball.size
+                );
+
+                ctx.restore();
+            }
+
+            // Main animation loop
+            function gameLoop(timestamp) {
+                const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+                lastTime = timestamp;
+
+                update(dt);
+                render();
+
+                animationId = requestAnimationFrame(gameLoop);
+            }
+
+            // Convert clientY (mouse/touch) to virtual canvas Y coordinate
+            function movePlayerToPointer(clientY) {
+                if (gameState !== 'playing') return;
+                const rect = canvas.getBoundingClientRect();
+                const relativeY = (clientY - rect.top) / rect.height;
+                player.y = relativeY * VIRTUAL_HEIGHT - player.h / 2;
+                clampPaddle(player);
+            }
+
+            // Event Listeners
+            window.addEventListener('resize', resizeCanvas);
+
+            window.addEventListener('keydown', (e) => {
+                if (e.key in keys) {
+                    keys[e.key] = true;
+                    e.preventDefault();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                if (e.key in keys) {
+                    keys[e.key] = false;
+                }
+            });
+
+            // Mouse control
+            canvas.addEventListener('mousemove', (e) => {
+                movePlayerToPointer(e.clientY);
+            });
+
+            // Touch controls for mobile
+            canvas.addEventListener('touchstart', (e) => {
+                if (e.touches.length > 0) {
+                    movePlayerToPointer(e.touches[0].clientY);
+                }
+            }, { passive: true });
+
+            canvas.addEventListener('touchmove', (e) => {
+                if (e.touches.length > 0) {
+                    e.preventDefault();
+                    movePlayerToPointer(e.touches[0].clientY);
+                }
+            }, { passive: false });
+
+            // Buttons
+            overlayStartBtn.addEventListener('click', startGame);
+            actionBtn.addEventListener('click', startGame);
+
+            // Start on window load
+            window.onload = function () {
+                resizeCanvas();
+                lastTime = performance.now();
+                animationId = requestAnimationFrame(gameLoop);
+            };
+        })();
+    </script>
+</body>
+</html>
