@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://cwhw8hcji5251"]
 
 [ext_resource type="Script" uid="uid://b0eu1ypjq8gdv" path="res://main.gd" id="1"]
+[ext_resource type="Script" uid="uid://njkthqamb1xw" path="res://brick_wall.gd" id="2"]
 
 [node name="Main" type="Node2D" unique_id=1792625414]
 script = ExtResource("1")
@@ -23,17 +24,54 @@ theme_override_font_sizes/font_size = 48
 text = "0"
 horizontal_alignment = 1
 
+[node name="PlayerWall" type="Node2D" parent="."]
+position = Vector2(0, 752)
+script = ExtResource("2")
+color = Color(0.3, 0.75, 1, 1)
+
+[node name="CpuWall" type="Node2D" parent="."]
+script = ExtResource("2")
+color = Color(1, 0.4, 0.35, 1)
+
 [node name="Player" type="ColorRect" parent="." unique_id=1614722301]
 offset_left = 250.0
-offset_top = 762.0
+offset_top = 716.0
 offset_right = 350.0
-offset_bottom = 776.0
+offset_bottom = 730.0
+
+[node name="LeftLauncher" type="ColorRect" parent="Player"]
+layout_mode = 0
+offset_right = 10.0
+offset_bottom = 20.0
+color = Color(0.3, 0.75, 1, 1)
+
+[node name="RightLauncher" type="ColorRect" parent="Player"]
+layout_mode = 0
+offset_left = 90.0
+offset_right = 100.0
+offset_bottom = 20.0
+color = Color(0.3, 0.75, 1, 1)
 
 [node name="Cpu" type="ColorRect" parent="." unique_id=981228595]
 offset_left = 250.0
-offset_top = 24.0
+offset_top = 70.0
 offset_right = 350.0
-offset_bottom = 38.0
+offset_bottom = 84.0
+
+[node name="LeftLauncher" type="ColorRect" parent="Cpu"]
+layout_mode = 0
+offset_top = -6.0
+offset_right = 10.0
+offset_bottom = 14.0
+color = Color(1, 0.4, 0.35, 1)
+
+[node name="RightLauncher" type="ColorRect" parent="Cpu"]
+layout_mode = 0
+offset_left = 90.0
+offset_top = -6.0
+offset_right = 100.0
+offset_bottom = 14.0
+color = Color(1, 0.4, 0.35, 1)
 
 [node name="Ball" type="ColorRect" parent="." unique_id=1414035425]
 offset_left = 293.0
@@ -48,20 +86,21 @@ color = Color(0, 0, 0, 0.72)
 
 [node name="Title" type="Label" parent="Overlay" unique_id=1523231664]
 layout_mode = 0
-offset_top = 225.0
+offset_top = 195.0
 offset_right = 600.0
-offset_bottom = 315.0
+offset_bottom = 285.0
 theme_override_font_sizes/font_size = 64
 text = "PONG"
 horizontal_alignment = 1
 
 [node name="Message" type="Label" parent="Overlay" unique_id=701703062]
 layout_mode = 0
-offset_top = 320.0
+offset_top = 290.0
 offset_right = 600.0
 offset_bottom = 385.0
 theme_override_font_sizes/font_size = 18
 text = "MOUSE, A/D OR LEFT/RIGHT TO MOVE
+SPACE TO FIRE MISSILES
 FIRST TO 5 WINS  -  R TO RESTART"
 horizontal_alignment = 1
 

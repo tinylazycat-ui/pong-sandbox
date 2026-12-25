@@ -1,7 +1,10 @@
 extends Node2D
 ## Single-player vertical Pong: player at the bottom, CPU at the top.
 ## Speeds and bounce rules match ../retro_single_player_pong.html, with the
-## field rotated 90 degrees.
+## field rotated 90 degrees. Each side also has a brick wall behind its paddle
+## (see brick_wall.gd) and two paddle-mounted missile launchers.
+
+const BrickWall := preload("res://brick_wall.gd")
 
 const FIELD := Vector2(600, 800)
 const WINNING_SCORE := 5
@@ -16,14 +19,30 @@ const BALL_SPEED_INCREMENT := 30.0
 const MAX_SERVE_ANGLE := 0.6 # Radians, about 34 degrees.
 const MAX_BOUNCE_ANGLE := PI / 3.2 # About 56 degrees.
 
+const MISSILE_SIZE := Vector2(6, 14)
+const MISSILE_SPEED := 420.0
+const MISSILE_INTERCEPT_MARGIN := 8.0 # Extra reach when shooting down a missile.
+const PLAYER_RELOAD := 1.5 # Seconds between shots.
+const CPU_RELOAD_MIN := 2.5 # Slower than the player, and never aimed.
+const CPU_RELOAD_MAX := 4.0
+const RELOADING_TINT := Color(0.35, 0.35, 0.35)
+
 var playing := false
 var player_score := 0
 var cpu_score := 0
 var ball_speed := BALL_BASE_SPEED
 var ball_velocity := Vector2.ZERO
+var player_missiles: Array[Rect2] = []
+var cpu_missiles: Array[Rect2] = []
+var player_reload := 0.0 # Seconds until the player can fire again.
+var cpu_reload := 0.0
 
 @onready var player: ColorRect = $Player
 @onready var cpu: ColorRect = $Cpu
+@onready var player_launchers: Array[ColorRect] = [$Player/LeftLauncher, $Player/RightLauncher]
+@onready var cpu_launchers: Array[ColorRect] = [$Cpu/LeftLauncher, $Cpu/RightLauncher]
+@onready var player_wall: BrickWall = $PlayerWall
+@onready var cpu_wall: BrickWall = $CpuWall
 @onready var ball: ColorRect = $Ball
 @onready var player_score_label: Label = $PlayerScore
 @onready var cpu_score_label: Label = $CpuScore
@@ -40,13 +59,19 @@ func _ready() -> void:
 
 func _draw() -> void:
 	draw_dashed_line(Vector2(12, FIELD.y / 2), Vector2(FIELD.x - 12, FIELD.y / 2), Color.WHITE, 4.0, 16.0)
+	for missile in player_missiles:
+		draw_rect(missile, player_launchers[0].color)
+	for missile in cpu_missiles:
+		draw_rect(missile, cpu_launchers[0].color)
 
 
 func _input(event: InputEvent) -> void:
-	# Space is reserved for the future missile action. Swallow it here so it
-	# can't press the focused START / PLAY AGAIN button.
+	# Space only fires missiles. Swallow it here so it can't press the focused
+	# START / PLAY AGAIN button. Key repeat is allowed: holding Space keeps firing.
 	if event is InputEventKey and event.keycode == KEY_SPACE:
 		get_viewport().set_input_as_handled()
+		if playing and event.pressed:
+			fire_player_missiles()
 		return
 	if not playing:
 		return
@@ -62,6 +87,8 @@ func _physics_process(delta: float) -> void:
 	move_player(delta)
 	move_cpu(delta)
 	move_ball(delta)
+	update_launchers(delta)
+	move_missiles(delta)
 	check_score()
 
 
@@ -71,6 +98,11 @@ func start_game() -> void:
 	update_score_labels()
 	move_paddle_to(player, (FIELD.x - player.size.x) / 2)
 	move_paddle_to(cpu, (FIELD.x - cpu.size.x) / 2)
+	player_wall.reset()
+	cpu_wall.reset()
+	clear_missiles()
+	player_reload = 0.0
+	cpu_reload = randf_range(CPU_RELOAD_MIN, CPU_RELOAD_MAX)
 	reset_ball(-1.0 if randf() < 0.5 else 1.0)
 	overlay.hide()
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -79,6 +111,7 @@ func start_game() -> void:
 
 func end_game() -> void:
 	playing = false
+	clear_missiles()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	title.text = "YOU WIN!" if player_score > cpu_score else "CPU WINS"
 	message.text = "FINAL SCORE: %d - %d" % [player_score, cpu_score]
@@ -123,6 +156,7 @@ func move_cpu(delta: float) -> void:
 
 
 func move_ball(delta: float) -> void:
+	var from := ball.position
 	ball.position += ball_velocity * delta
 
 	var max_x := FIELD.x - ball.size.x
@@ -133,7 +167,13 @@ func move_ball(delta: float) -> void:
 		ball.position.x = max_x
 		ball_velocity.x = -absf(ball_velocity.x)
 
-	# Only test the paddle the ball is heading toward, so it can't stick.
+	for wall: BrickWall in [player_wall, cpu_wall]:
+		var normal := wall.hit_by_ball(ball, from)
+		if normal != Vector2.ZERO:
+			ball_velocity = ball_velocity.bounce(normal)
+
+	# Only test the paddle the ball is heading toward, so it can't stick. A ball
+	# coming back off a wall passes through that side's own paddle.
 	if ball_velocity.y > 0 and ball.get_rect().intersects(player.get_rect()):
 		ball.position.y = player.position.y - ball.size.y
 		bounce_off(player, -1.0)
@@ -149,6 +189,68 @@ func bounce_off(paddle: ColorRect, direction: float) -> void:
 	var hit := clampf((ball_center - paddle.position.x - half_width) / half_width, -1.0, 1.0)
 	ball_speed = minf(ball_speed + BALL_SPEED_INCREMENT, BALL_MAX_SPEED)
 	launch_ball(hit * MAX_BOUNCE_ANGLE, direction)
+
+
+func update_launchers(delta: float) -> void:
+	player_reload = maxf(player_reload - delta, 0.0)
+	cpu_reload -= delta
+	if cpu_reload <= 0:
+		cpu_reload = randf_range(CPU_RELOAD_MIN, CPU_RELOAD_MAX)
+		fire(cpu_launchers, cpu_missiles, cpu.position.y + cpu.size.y)
+	for launcher in player_launchers:
+		launcher.modulate = RELOADING_TINT if player_reload > 0 else Color.WHITE
+
+
+func fire_player_missiles() -> void:
+	if player_reload > 0:
+		return
+	player_reload = PLAYER_RELOAD
+	fire(player_launchers, player_missiles, player.position.y - MISSILE_SIZE.y)
+
+
+## Launches one missile from each launcher, with its top edge at `y`.
+func fire(launchers: Array[ColorRect], missiles: Array[Rect2], y: float) -> void:
+	for launcher in launchers:
+		var x := launcher.global_position.x + (launcher.size.x - MISSILE_SIZE.x) / 2
+		missiles.append(Rect2(Vector2(x, y), MISSILE_SIZE))
+
+
+func move_missiles(delta: float) -> void:
+	var step := MISSILE_SPEED * delta
+	for i in player_missiles.size():
+		player_missiles[i].position.y -= step
+	for i in cpu_missiles.size():
+		cpu_missiles[i].position.y += step
+	intercept_missiles()
+	remove_spent_missiles(player_missiles, cpu, cpu_wall)
+	remove_spent_missiles(cpu_missiles, player, player_wall)
+	queue_redraw()
+
+
+## Opposing missiles that meet destroy each other.
+func intercept_missiles() -> void:
+	for i in range(player_missiles.size() - 1, -1, -1):
+		var reach := player_missiles[i].grow_individual(MISSILE_INTERCEPT_MARGIN, 0, MISSILE_INTERCEPT_MARGIN, 0)
+		for j in cpu_missiles.size():
+			if reach.intersects(cpu_missiles[j]):
+				player_missiles.remove_at(i)
+				cpu_missiles.remove_at(j)
+				break
+
+
+## Removes missiles that were blocked by the paddle, hit a brick or left the field.
+func remove_spent_missiles(missiles: Array[Rect2], paddle: ColorRect, wall: BrickWall) -> void:
+	var field := Rect2(Vector2.ZERO, FIELD)
+	for i in range(missiles.size() - 1, -1, -1):
+		var missile := missiles[i]
+		if missile.intersects(paddle.get_rect()) or wall.hit_by_missile(missile) or not field.intersects(missile):
+			missiles.remove_at(i)
+
+
+func clear_missiles() -> void:
+	player_missiles.clear()
+	cpu_missiles.clear()
+	queue_redraw()
 
 
 func check_score() -> void:
