@@ -2,7 +2,8 @@ extends Node2D
 ## Single-player vertical Pong: player at the bottom, CPU at the top.
 ## Speeds and bounce rules match ../retro_single_player_pong.html, with the
 ## field rotated 90 degrees. Each side also has a brick wall behind its paddle
-## (see brick_wall.gd) and two paddle-mounted missile launchers.
+## (see brick_wall.gd) and two paddle-mounted missile launchers. A match is won
+## by reaching WINNING_SCORE or by destroying the opponent's whole wall.
 
 const BrickWall := preload("res://brick_wall.gd")
 
@@ -12,6 +13,7 @@ const WINNING_SCORE := 5
 const PLAYER_SPEED := 480.0
 const CPU_SPEED := 330.0 # Slower than the player, so angled shots can beat it.
 const CPU_DEADZONE := 10.0
+const CPU_MISSILE_SIGHT := 300.0 # How close a missile gets before the CPU reacts.
 
 const BALL_BASE_SPEED := 340.0
 const BALL_MAX_SPEED := 820.0
@@ -89,7 +91,8 @@ func _physics_process(delta: float) -> void:
 	move_ball(delta)
 	update_launchers(delta)
 	move_missiles(delta)
-	check_score()
+	if not check_walls():
+		check_score()
 
 
 func start_game() -> void:
@@ -109,12 +112,15 @@ func start_game() -> void:
 	playing = true
 
 
-func end_game() -> void:
+## `reason` is an optional line shown above the final score.
+func end_game(player_won: bool, reason := "") -> void:
 	playing = false
 	clear_missiles()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	title.text = "YOU WIN!" if player_score > cpu_score else "CPU WINS"
+	title.text = "YOU WIN!" if player_won else "CPU WINS"
 	message.text = "FINAL SCORE: %d - %d" % [player_score, cpu_score]
+	if reason != "":
+		message.text = reason + "\n" + message.text
 	start_button.text = "PLAY AGAIN"
 	overlay.show()
 	start_button.grab_focus()
@@ -145,14 +151,51 @@ func move_player(delta: float) -> void:
 
 
 ## Follows the ball when it approaches, otherwise drifts back to the middle.
+## If a missile will arrive before the ball, blocking it comes first.
 func move_cpu(delta: float) -> void:
 	var target := FIELD.x / 2
+	var ball_time := INF
+	var ball_distance := ball.position.y - cpu.get_rect().end.y
 	if ball_velocity.y < 0:
 		target = ball.position.x + ball.size.x / 2
+		if ball_distance >= 0:
+			ball_time = ball_distance / -ball_velocity.y
+
+	var missile_x := find_missile_to_block(ball_time)
+	if missile_x >= 0:
+		# Stay as close to the ball as possible while still covering the missile.
+		var reach := cpu.size.x / 2 - CPU_DEADZONE
+		target = clampf(target, missile_x - reach, missile_x + reach)
+
 	var offset := target - (cpu.position.x + cpu.size.x / 2)
 	if absf(offset) > CPU_DEADZONE:
 		var step := CPU_SPEED * delta
 		move_paddle_to(cpu, cpu.position.x + clampf(offset, -step, step))
+
+
+## Returns the center x of the first player missile that will reach the CPU
+## paddle's line within `time_limit` seconds, or -1 if there is none. Ignores
+## missiles the CPU hasn't noticed yet or can't get to in time. When a pair
+## arrives together it picks the nearer one, so the other can get through.
+func find_missile_to_block(time_limit: float) -> float:
+	var cpu_rect := cpu.get_rect()
+	var best_x := -1.0
+	var best_time := time_limit
+	var best_travel := INF
+	for missile in player_missiles:
+		var distance := missile.position.y - cpu_rect.end.y
+		if distance < 0 or distance > CPU_MISSILE_SIGHT:
+			continue
+		var time := distance / MISSILE_SPEED
+		var x := missile.get_center().x
+		var travel := maxf(absf(x - cpu_rect.get_center().x) - cpu_rect.size.x / 2, 0.0)
+		if travel > CPU_SPEED * time:
+			continue
+		if time < best_time or (time == best_time and travel < best_travel):
+			best_x = x
+			best_time = time
+			best_travel = travel
+	return best_x
 
 
 func move_ball(delta: float) -> void:
@@ -253,6 +296,18 @@ func clear_missiles() -> void:
 	queue_redraw()
 
 
+## Ends the match if a wall has no bricks left. Returns true if it did.
+## If both walls fall in the same instant, the player gets the win.
+func check_walls() -> bool:
+	if cpu_wall.bricks.is_empty():
+		end_game(true, "CPU WALL DESTROYED")
+	elif player_wall.bricks.is_empty():
+		end_game(false, "YOUR WALL WAS DESTROYED")
+	else:
+		return false
+	return true
+
+
 func check_score() -> void:
 	var serve_direction := 0.0
 	if ball.position.y > FIELD.y:
@@ -267,7 +322,7 @@ func check_score() -> void:
 	update_score_labels()
 	reset_ball(serve_direction)
 	if maxi(player_score, cpu_score) >= WINNING_SCORE:
-		end_game()
+		end_game(player_score > cpu_score)
 
 
 func update_score_labels() -> void:

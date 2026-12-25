@@ -100,8 +100,8 @@ offset_right = 600.0
 offset_bottom = 385.0
 theme_override_font_sizes/font_size = 18
 text = "MOUSE, A/D OR LEFT/RIGHT TO MOVE
-SPACE TO FIRE MISSILES
-FIRST TO 5 WINS  -  R TO RESTART"
+SPACE TO FIRE  -  R TO RESTART
+FIRST TO 5 OR DESTROY THE WALL TO WIN"
 horizontal_alignment = 1
 
 [node name="StartButton" type="Button" parent="Overlay" unique_id=1812014125]
