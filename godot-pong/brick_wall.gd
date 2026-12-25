@@ -7,7 +7,10 @@ const ROWS := 3
 const BRICK_SIZE := Vector2(50, 16)
 const NEIGHBORS: Array[Vector2i] = [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]
 
-@export var color := Color.WHITE
+@export var color := Color.WHITE:
+	set(value):
+		color = value
+		queue_redraw()
 
 var bricks: Dictionary[Vector2i, bool] = {} # Standing bricks, keyed by (column, row).
 
@@ -28,6 +31,28 @@ func reset() -> void:
 		for column in COLUMNS:
 			bricks[Vector2i(column, row)] = true
 	queue_redraw()
+
+
+## The standing bricks as a bit mask, for sending over the network.
+func to_mask() -> int:
+	var mask := 0
+	for cell in bricks:
+		mask |= 1 << (cell.y * COLUMNS + cell.x)
+	return mask
+
+
+## Replaces the bricks with those in `mask`, flipped top to bottom.
+func set_from_flipped_mask(mask: int) -> void:
+	bricks.clear()
+	for row in ROWS:
+		for column in COLUMNS:
+			if mask & (1 << (row * COLUMNS + column)):
+				bricks[Vector2i(column, ROWS - 1 - row)] = true
+	queue_redraw()
+
+
+static func is_valid_mask(mask: int) -> bool:
+	return mask >= 0 and mask < 1 << (ROWS * COLUMNS)
 
 
 func brick_rect(cell: Vector2i) -> Rect2:
