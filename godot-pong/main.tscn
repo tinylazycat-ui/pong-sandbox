@@ -6,70 +6,70 @@
 script = ExtResource("1")
 
 [node name="PlayerScore" type="Label" parent="." unique_id=109429409]
-offset_left = 100.0
-offset_top = 20.0
-offset_right = 300.0
-offset_bottom = 90.0
+offset_left = 15.0
+offset_top = 565.0
+offset_right = 95.0
+offset_bottom = 635.0
 theme_override_font_sizes/font_size = 48
 text = "0"
 horizontal_alignment = 1
 
 [node name="CpuScore" type="Label" parent="." unique_id=663602451]
-offset_left = 500.0
-offset_top = 20.0
-offset_right = 700.0
-offset_bottom = 90.0
+offset_left = 15.0
+offset_top = 165.0
+offset_right = 95.0
+offset_bottom = 235.0
 theme_override_font_sizes/font_size = 48
 text = "0"
 horizontal_alignment = 1
 
 [node name="Player" type="ColorRect" parent="." unique_id=1614722301]
-offset_left = 24.0
-offset_top = 250.0
-offset_right = 38.0
-offset_bottom = 350.0
+offset_left = 250.0
+offset_top = 762.0
+offset_right = 350.0
+offset_bottom = 776.0
 
 [node name="Cpu" type="ColorRect" parent="." unique_id=981228595]
-offset_left = 762.0
-offset_top = 250.0
-offset_right = 776.0
-offset_bottom = 350.0
+offset_left = 250.0
+offset_top = 24.0
+offset_right = 350.0
+offset_bottom = 38.0
 
 [node name="Ball" type="ColorRect" parent="." unique_id=1414035425]
-offset_left = 393.0
-offset_top = 293.0
-offset_right = 407.0
-offset_bottom = 307.0
+offset_left = 293.0
+offset_top = 393.0
+offset_right = 307.0
+offset_bottom = 407.0
 
 [node name="Overlay" type="ColorRect" parent="." unique_id=1573529306]
-offset_right = 800.0
-offset_bottom = 600.0
+offset_right = 600.0
+offset_bottom = 800.0
 color = Color(0, 0, 0, 0.72)
 
 [node name="Title" type="Label" parent="Overlay" unique_id=1523231664]
 layout_mode = 0
-offset_top = 170.0
-offset_right = 800.0
-offset_bottom = 260.0
+offset_top = 225.0
+offset_right = 600.0
+offset_bottom = 315.0
 theme_override_font_sizes/font_size = 64
 text = "PONG"
 horizontal_alignment = 1
 
 [node name="Message" type="Label" parent="Overlay" unique_id=701703062]
 layout_mode = 0
-offset_top = 275.0
-offset_right = 800.0
-offset_bottom = 340.0
+offset_top = 320.0
+offset_right = 600.0
+offset_bottom = 385.0
 theme_override_font_sizes/font_size = 18
-text = "MOUSE, W/S OR UP/DOWN TO MOVE
+text = "MOUSE, A/D OR LEFT/RIGHT TO MOVE
 FIRST TO 5 WINS  -  R TO RESTART"
 horizontal_alignment = 1
 
 [node name="StartButton" type="Button" parent="Overlay" unique_id=1812014125]
 layout_mode = 0
-offset_left = 300.0
-offset_top = 370.0
-offset_right = 500.0
-offset_bottom = 425.0
+offset_left = 200.0
+offset_top = 430.0
+offset_right = 400.0
+offset_bottom = 485.0
 theme_override_font_sizes/font_size = 24
 text = "START"
